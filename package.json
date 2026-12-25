@@ -1,13 +1,13 @@
 {
   "name": "obsidian-remote-mcp",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "Remote Obsidian MCP server with OAuth 2.1, for Claude.ai custom connectors and Claude Code",
   "main": "auth-server.js",
   "scripts": {
     "start": "node auth-server.js",
     "vault": "node vault-mcp.js",
     "set-password": "node set-password.js",
-    "test": "node test/run.js"
+    "test": "node test/run.js && node --test test/login-page.test.js"
   },
   "keywords": [
     "mcp",

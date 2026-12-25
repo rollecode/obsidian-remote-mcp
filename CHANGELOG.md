@@ -1,3 +1,9 @@
+### 1.6.2: 2026-12-25
+
+* Show where access goes on login page
+* Block other sites from framing login page
+* Hide server paths from error replies
+
 ### 1.6.1: 2026-11-24
 
 * Fix search failing on links with a bare `%`

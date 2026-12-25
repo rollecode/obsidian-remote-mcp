@@ -240,6 +240,22 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// The app picks its own name, so the page also shows the address it cannot fake.
+function clientLine({ client_id: clientId, redirect_uri: redirectUri }) {
+  const client = clientId && getClient(clientId);
+  if (!client || !URL.canParse(redirectUri)) {
+    return '';
+  }
+  const name = client.client_name ? `an app calling itself ${escapeHtml(client.client_name)}` : 'an app without a name';
+  return `<p class="client">Access goes to <strong>${escapeHtml(new URL(redirectUri).host)}</strong>, for ${name}. Sign in only if you started this yourself.</p>`;
+}
+
+function noFraming(_req, res, next) {
+  res.set('X-Frame-Options', 'DENY');
+  res.set('Content-Security-Policy', "frame-ancestors 'none'");
+  next();
+}
+
 function loginPage({ params, error }) {
   const hidden = Object.entries(params)
     .filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -271,6 +287,8 @@ function loginPage({ params, error }) {
   button{width:100%;margin-top:1rem;padding:.5rem;border:1px solid var(--fg);border-radius:3px;
          background:var(--fg);color:var(--bg);font:inherit;cursor:pointer}
   button:hover{opacity:.85}
+  .client{color:var(--muted);margin:0 0 1.25rem;overflow-wrap:anywhere}
+  .client strong{color:var(--fg)}
   .err{color:#c0392b;margin:0 0 1rem}
   @media (prefers-color-scheme:dark){.err{color:#ff7a6b}}
 </style></head><body>
@@ -279,6 +297,7 @@ function loginPage({ params, error }) {
       <img src="/icon.svg" alt="">
       <h1>Obsidian</h1>
       <p>Sign in to give this app access to your vault.</p>
+      ${clientLine(params)}
       ${error ? `<p class="err">${escapeHtml(error)}</p>` : ''}
       <label for="password">Password</label>
       <input id="password" type="password" name="password" autofocus autocomplete="current-password" required>
@@ -301,7 +320,7 @@ function validateAuthRequest(q) {
   return null;
 }
 
-app.get('/authorize', (req, res) => {
+app.get('/authorize', noFraming, (req, res) => {
   const err = validateAuthRequest(req.query);
   // A bad client_id or redirect_uri must render here, never redirect - bouncing
   // an unvalidated redirect_uri back is the open-redirect the spec warns about.
@@ -309,7 +328,7 @@ app.get('/authorize', (req, res) => {
   res.type('html').send(loginPage({ params: req.query, error: null }));
 });
 
-app.post('/authorize', (req, res) => {
+app.post('/authorize', noFraming, (req, res) => {
   const p = req.body || {};
   const err = validateAuthRequest(p);
   if (err) return res.status(400).type('html').send(loginPage({ params: {}, error: err }));
@@ -710,6 +729,18 @@ app.get('/', (_req, res) => {
 app.use((_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.status(404).json({ error: 'not_found' });
+});
+
+// Express answers with a stack trace otherwise, server paths included.
+app.use((err, _req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+  const status = err.status || 500;
+  if (status >= 500) {
+    console.error(err);
+  }
+  res.status(status).json({ error: status < 500 ? 'invalid_request' : 'server_error' });
 });
 
 app.listen(PORT, '127.0.0.1', () => {
